@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>本棚</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#15191c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="本棚">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#15191c;--panel:#20262a;--line:#343c41;--ink:#eceee9;--sub:#a3adb0;--accent:#f0b64a;--on:#1d1605;
+--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,label:focus-within,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#shelf{max-width:900px;margin:auto;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 32px)}
+h1{font-size:26px;line-height:1.3;margin:0 0 16px}
+.note{border-left:3px solid var(--accent);background:var(--panel);padding:12px 14px;margin:0 0 18px;font-size:14px}
+.note b{display:block;font-size:15px}
+.add{display:flex;gap:10px;margin-bottom:22px}
+.add label{flex:1;min-height:48px;display:flex;align-items:center;justify-content:center;border-radius:8px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:15px;position:relative;text-align:center;padding:4px 8px}
+.add label.main{background:var(--accent);color:var(--on);border-color:var(--accent)}
+.add input{position:absolute;inset:0;opacity:0;width:100%;height:100%;font-size:16px}
+#books{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:22px 14px}
+.book{position:relative;min-width:0}
+.open{display:block;width:100%;text-align:left}
+.cover{aspect-ratio:5/7;background:var(--panel);border-radius:3px;overflow:hidden;position:relative}
+.cover img{width:100%;height:100%;object-fit:cover;display:block}
+.bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:#0008}
+.bar i{display:block;height:100%;background:var(--accent)}
+.title{font-size:14px;font-weight:600;line-height:1.4;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.meta{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--sub)}
+.del{min-height:44px;padding:0 6px;color:var(--sub);font-size:13px}
+#empty{color:var(--sub);padding:28px 0}
+#empty b{color:var(--ink);font-size:17px;display:block}
+#store{margin-top:28px;color:var(--sub);font-size:13px}
+#reader{position:fixed;inset:0;background:#000;overflow:hidden;z-index:5}
+#stage{position:absolute;inset:0;touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.slide{position:absolute;inset:0;will-change:transform}
+.slide img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none;transform-origin:50% 50%}
+#stage.anim .slide{transition:transform .2s ease-out}
+#stage.zanim .slide img{transition:transform .18s ease-out}
+#scroll{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+#scroll div{width:100%;max-width:900px;margin:auto;background:#111}
+#scroll img{width:100%;height:100%;display:block}
+.ui{position:absolute;left:0;right:0;background:#15191cf2;z-index:2;transition:opacity .15s}
+#reader.clean .ui{opacity:0;pointer-events:none;visibility:hidden}
+#top{top:0;padding:var(--st) 8px 0;display:flex;align-items:center;gap:8px}
+#top button{min-height:48px;padding:0 10px;color:var(--accent);font-weight:600;white-space:nowrap}
+#rtitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+#pos{padding-right:10px;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+#bottom{bottom:0;padding:8px 16px calc(var(--sb) + 10px)}
+#seek{width:100%;height:40px;margin:0;accent-color:var(--accent)}
+#modes{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#modes button{flex:1;min-height:44px;font-size:14px}
+#modes button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:600}
+#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 150px);transform:translateX(-50%);background:var(--ink);color:#15191c;padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;width:max-content;max-width:86vw}
+dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(340px,88vw)}
+dialog::backdrop{background:#000a}
+dialog p{margin:0 0 16px;overflow-wrap:anywhere}
+.row{display:flex;gap:10px}
+.row button{flex:1;min-height:46px;border-radius:8px;border:1px solid var(--line);font-weight:600}
+.row .danger{background:#c9483b;border-color:#c9483b;color:#fff}
+progress{width:100%;accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="shelf">
+  <h1>本棚</h1>
+  <div class="note" id="install" hidden><b>先にホーム画面へ追加してください</b>共有ボタンから「ホーム画面に追加」を選び、できたアイコンから開いて取り込みます。このタブで取り込んだ画像は、アイコンから開いた本棚には出ません。</div>
+  <div class="add">
+    <label class="main">ZIP・画像を取り込む<input id="fFiles" type="file" multiple accept=".zip,.cbz,application/zip,image/*"></label>
+    <label>フォルダを取り込む<input id="fDir" type="file" webkitdirectory multiple></label>
+  </div>
+  <div id="empty" hidden><b>まだ本がありません</b>漫画の画像をまとめたZIPか、画像の入ったフォルダを選んでください。</div>
+  <div id="books"></div>
+  <div id="store"></div>
+</main>
+
+<section id="reader" hidden aria-label="ビューアー">
+  <div id="stage"></div>
+  <div id="scroll" hidden></div>
+  <div class="ui" id="top"><button id="back">本棚へ</button><span id="rtitle"></span><span id="pos"></span></div>
+  <div class="ui" id="bottom">
+    <input id="seek" type="range" min="1" step="1" aria-label="ページ">
+    <div id="modes"><button data-m="rtl">右開き</button><button data-m="ltr">左開き</button><button data-m="v">縦スクロール</button></div>
+  </div>
+</section>
+
+<dialog id="busy"><p id="busyText"></p><progress id="busyBar" max="1" value="0"></progress></dialog>
+<dialog id="ask"><p id="askText"></p><div class="row"><button id="askNo">やめる</button><button id="askYes" class="danger">削除する</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const mb=n=>n<1e6?Math.max(1,Math.round(n/1e3))+' KB':(n/1e6).toFixed(1)+' MB';
+let toastT;
+function toast(s,ms=2200){$('toast').textContent=s;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,ms)}
+
+/* ---------- 保存 (IndexedDB) ---------- */
+let dbp;
+const db=()=>dbp||(dbp=new Promise((ok,ng)=>{
+  const r=indexedDB.open('manga-shelf',1);
+  r.onupgradeneeded=()=>{r.result.createObjectStore('books',{keyPath:'id'});r.result.createObjectStore('pages')};
+  r.onsuccess=()=>{r.result.onclose=()=>dbp=null;ok(r.result)};
+  r.onerror=()=>{dbp=null;ng(r.error)};
+}));
+async function tx(store,mode,fn){
+  const d=await db();
+  return new Promise((ok,ng)=>{
+    const t=d.transaction(store,mode),q=fn(t.objectStore(store));
+    t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>ng(t.error||new Error('保存に失敗しました'));
+  });
+}
+const pkey=(id,i)=>id+'/'+String(i).padStart(5,'0');
+const prange=id=>IDBKeyRange.bound(id+'/',id+'/\uffff');
+const getBooks=()=>tx('books','readonly',s=>s.getAll());
+const putBook=b=>tx('books','readwrite',s=>s.put(b));
+const delPages=id=>tx('pages','readwrite',s=>s.delete(prange(id)));
+
+/* ---------- ZIP ---------- */
+const IMG=/\.(jpe?g|png|gif|webp|avif|heic|heif|bmp)$/i;
+const TYPES={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',avif:'image/avif',heic:'image/heic',heif:'image/heif',bmp:'image/bmp'};
+const typeOf=n=>TYPES[n.split('.').pop().toLowerCase()]||'image/jpeg';
+const skip=p=>/(^|\/)(__MACOSX|\.)/.test(p);
+function zname(bytes,utf8){
+  if(!utf8){try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch(e){return new TextDecoder('shift_jis').decode(bytes)}}
+  return new TextDecoder().decode(bytes);
+}
+async function readZip(file){
+  const tailAt=Math.max(0,file.size-65557);
+  const tail=new DataView(await file.slice(tailAt).arrayBuffer());
+  let e=tail.byteLength-22;
+  while(e>=0&&tail.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('ZIPとして読めませんでした');
+  const n=tail.getUint16(e+10,true),size=tail.getUint32(e+12,true),off=tail.getUint32(e+16,true);
+  if(off===0xffffffff||n===0xffff)throw new Error('大きすぎるZIPです。分けて作り直してください');
+  const cb=await file.slice(off,off+size).arrayBuffer(),c=new DataView(cb),out=[];
+  let p=0;
+  for(let i=0;i<n;i++){
+    if(p+46>c.byteLength||c.getUint32(p,true)!==0x02014b50)throw new Error('ZIPが壊れているようです');
+    const flag=c.getUint16(p+8,true),method=c.getUint16(p+10,true),cs=c.getUint32(p+20,true),
+      nl=c.getUint16(p+28,true),xl=c.getUint16(p+30,true),kl=c.getUint16(p+32,true),lo=c.getUint32(p+42,true);
+    const path=zname(new Uint8Array(cb,p+46,nl),flag&0x800).replace(/\\/g,'/');
+    p+=46+nl+xl+kl;
+    if(!IMG.test(path)||skip(path))continue;
+    if(flag&1)throw new Error('パスワード付きのZIPは読めません');
+    if(method!==0&&method!==8)throw new Error('未対応の圧縮方式です。通常のZIPで作り直してください');
+    out.push({path,read:async()=>{
+      const h=new DataView(await file.slice(lo,lo+30).arrayBuffer());
+      const s=lo+30+h.getUint16(26,true)+h.getUint16(28,true),b=file.slice(s,s+cs);
+      return method===0?b.arrayBuffer():new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    }});
+  }
+  return out;
+}
+
+/* ---------- 取り込み ---------- */
+const coll=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
+const dirOf=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
+function group(entries,base){
+  const m=new Map();
+  for(const e of entries){const d=dirOf(e.path);m.has(d)||m.set(d,[]);m.get(d).push(e)}
+  const multi=m.size>1;
+  return [...m].sort((a,b)=>coll.compare(a[0],b[0])).map(([d,list])=>({
+    title:multi?(d.split('/').pop()||base):(base||d.split('/').pop()),
+    list:list.sort((a,b)=>coll.compare(a.path,b.path))}));
+}
+function decode(url){return new Promise((ok,ng)=>{const i=new Image();i.onload=()=>i.naturalWidth?ok(i):ng(new Error('decode'));i.onerror=()=>ng(new Error('decode'));i.src=url})}
+function thumb(img){
+  const w=Math.min(400,img.naturalWidth),h=Math.round(w*img.naturalHeight/img.naturalWidth),c=document.createElement('canvas');
+  c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);return c.toDataURL('image/jpeg',.8);
+}
+async function importBook(b,label){
+  const id=Date.now().toString(36)+Math.random().toString(36).slice(2,7),dims=[],bad=[];
+  let size=0,cover='';
+  try{
+    for(let i=0;i<b.list.length;i++){
+      $('busyText').textContent=`${label}「${b.title}」 ${i+1} / ${b.list.length}`;$('busyBar').value=i/b.list.length;
+      const e=b.list[i];let buf;
+      try{buf=await e.read()}catch(x){bad.push(e.path);continue}
+      const type=typeOf(e.path),url=URL.createObjectURL(new Blob([buf],{type}));
+      try{
+        let img;try{img=await decode(url)}catch(x){bad.push(e.path);continue}
+        if(!cover)cover=thumb(img);
+        const n=dims.length;
+        await tx('pages','readwrite',s=>s.put({buf,type},pkey(id,n)));
+        dims.push([img.naturalWidth,img.naturalHeight]);size+=buf.byteLength;
+      }finally{URL.revokeObjectURL(url)}
+    }
+    if(dims.length)await putBook({id,title:b.title,count:dims.length,dims,size,cover,page:0,mode:'rtl',added:Date.now()});
+  }catch(x){await delPages(id).catch(()=>{});throw x}
+  return {n:dims.length,bad};
+}
+async function importFiles(files){
+  files=[...files];if(!files.length)return;
+  $('busyText').textContent='ファイルを確認しています';$('busyBar').value=0;$('busy').showModal();
+  try{
+    if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+    const books=[],loose=[];
+    for(const f of files){
+      const path=f.webkitRelativePath||f.name;
+      if(skip(path))continue;
+      if(/\.(zip|cbz)$/i.test(f.name))books.push(...group(await readZip(f),f.name.replace(/\.[^.]+$/,'')));
+      else if(IMG.test(f.name)||f.type.startsWith('image/'))loose.push({path,read:()=>f.arrayBuffer()});
+    }
+    if(loose.length){
+      const d=new Date();
+      books.push(...group(loose,loose[0].path.includes('/')?'':`画像 ${d.getMonth()+1}月${d.getDate()}日`));
+    }
+    if(!books.length)throw new Error('画像が見つかりませんでした');
+    let n=0;const bad=[];
+    for(let i=0;i<books.length;i++){const r=await importBook(books[i],books.length>1?`${i+1}/${books.length}冊目 `:'');n+=r.n;bad.push(...r.bad)}
+    if(!n)throw new Error('表示できる画像がありませんでした');
+    toast(bad.length?`${n}ページ取り込みました。読めなかった画像が${bad.length}枚あります: ${bad.slice(0,3).join('、')}`:`${n}ページ取り込みました`,bad.length?8000:2500);
+  }catch(x){toast(x.name==='QuotaExceededError'?'空き容量が足りず、取り込めませんでした':'取り込めませんでした: '+x.message,7000)}
+  $('busy').close();await drawShelf();
+}
+for(const k of['fFiles','fDir'])$(k).onchange=async e=>{await importFiles(e.target.files);e.target.value=''};
+$('busy').oncancel=e=>e.preventDefault();
+
+/* ---------- 本棚 ---------- */
+function el(t,c,s){const x=document.createElement(t);if(c)x.className=c;if(s!=null)x.textContent=s;return x}
+async function drawShelf(){
+  const list=(await getBooks()).sort((a,b)=>(b.last||b.added)-(a.last||a.added));
+  $('empty').hidden=!!list.length;$('books').replaceChildren();
+  for(const b of list){
+    const w=el('div','book'),o=el('button','open'),c=el('div','cover'),im=el('img');
+    im.src=b.cover;im.alt='';c.append(im);
+    const bar=el('div','bar'),i=el('i');i.style.width=(b.last?(b.page+1)/b.count*100:0)+'%';bar.append(i);c.append(bar);
+    o.append(c,el('div','title',b.title));o.onclick=()=>openBook(b);
+    const m=el('div','meta'),d=el('button','del','削除');
+    d.setAttribute('aria-label',b.title+'を削除');
+    m.append(el('span','',b.last?`${b.page+1} / ${b.count}`:`${b.count}ページ`),d);
+    d.onclick=()=>{
+      $('askText').textContent=`「${b.title}」をこの本棚から削除します。元のファイルは消えません。`;
+      $('askYes').onclick=async()=>{$('ask').close();await tx('books','readwrite',s=>s.delete(b.id));await delPages(b.id);drawShelf()};
+      $('ask').showModal();
+    };
+    w.append(o,m);$('books').append(w);
+  }
+  $('store').textContent=list.length?`この端末に保存中: ${mb(list.reduce((a,b)=>a+b.size,0))}`:'';
+}
+$('askNo').onclick=()=>$('ask').close();
+
+/* ---------- ビューアー ---------- */
+let book=null,cur=0,slides=new Map(),io=null,vurls=[],session=0;
+let sc=1,tx0=0,ty0=0,dx=0;
+const stage=$('stage'),vs=$('scroll'),rd=$('reader');
+const sign=()=>book.mode==='rtl'?-1:1;
+async function pageURL(id,i){const p=await tx('pages','readonly',s=>s.get(pkey(id,i)));if(!p)throw new Error('no page');return URL.createObjectURL(new Blob([p.buf],{type:p.type}))}
+
+function openBook(b){
+  book=b;cur=Math.min(b.page,b.count-1);$('rtitle').textContent=b.title;$('seek').max=b.count;
+  rd.hidden=false;rd.classList.remove('clean');document.body.style.overflow='hidden';
+  setMode(b.mode);
+}
+function clearView(){
+  session++;
+  for(const s of slides.values()){s.dead=true;s.url&&URL.revokeObjectURL(s.url)}
+  slides.clear();stage.replaceChildren();
+  io&&io.disconnect();io=null;vurls.forEach(URL.revokeObjectURL,URL);vurls=[];vs.replaceChildren();
+}
+function setMode(m){
+  book.mode=m;clearView();resetZoom();dx=0;
+  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));
+  $('seek').style.direction=m==='rtl'?'rtl':'ltr';
+  stage.hidden=m==='v';vs.hidden=m!=='v';
+  if(m==='v')buildScroll();else{stage.classList.remove('anim');layout()}
+  mark();
+}
+let saveT;
+function mark(){
+  $('pos').textContent=`${cur+1} / ${book.count}`;$('seek').value=cur+1;
+  book.page=cur;book.last=Date.now();const b=book;clearTimeout(saveT);saveT=setTimeout(()=>putBook(b).catch(()=>{}),250);
+}
+function flush(){if(book){clearTimeout(saveT);putBook(book).catch(()=>{})}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
+$('back').onclick=async()=>{clearTimeout(saveT);await putBook(book).catch(()=>{});clearView();book=null;rd.hidden=true;document.body.style.overflow='';drawShelf()};
+document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+$('seek').oninput=e=>go(+e.target.value-1,false);
+
+/* ページ送り */
+function layout(){
+  const W=stage.clientWidth;
+  for(let i=Math.max(0,cur-2);i<=Math.min(book.count-1,cur+2);i++)if(!slides.has(i)){
+    const s={el:el('div','slide'),img:el('img')};s.img.alt=`${i+1}ページ`;s.img.draggable=false;s.el.append(s.img);slides.set(i,s);
+    s.el.style.transform=`translate3d(${(i-cur)*sign()*W}px,0,0)`;stage.append(s.el);
+    pageURL(book.id,i).then(u=>{if(s.dead)return URL.revokeObjectURL(u);s.url=u;s.img.src=u}).catch(()=>toast('ページを読み込めませんでした'));
+  }
+  for(const[i,s]of slides){
+    if(Math.abs(i-cur)>3){s.dead=true;s.url&&URL.revokeObjectURL(s.url);s.el.remove();slides.delete(i);continue}
+    s.el.style.transform=`translate3d(${(i-cur)*sign()*W+dx}px,0,0)`;
+  }
+}
+function go(i,anim=true){
+  if(i<0||i>=book.count){toast(i<0?'最初のページです':'最後のページです',1200);i=cur}
+  if(book.mode==='v'){cur=i;vs.children[i].scrollIntoView();mark();return}
+  stage.classList.toggle('anim',anim);if(i!==cur)resetZoom();
+  cur=i;dx=0;layout();mark();
+}
+function resetZoom(){const s=slides.get(cur);sc=1;tx0=ty0=0;if(s)s.img.style.transform=''}
+function applyZoom(){
+  const s=slides.get(cur);if(!s)return;
+  const W=stage.clientWidth,H=stage.clientHeight,[w,h]=book.dims[cur],f=Math.min(W/w,H/h);
+  const mx=Math.max(0,(w*f*sc-W)/2),my=Math.max(0,(h*f*sc-H)/2);
+  tx0=Math.min(mx,Math.max(-mx,tx0));ty0=Math.min(my,Math.max(-my,ty0));
+  s.img.style.transform=sc===1?'':`translate(${tx0}px,${ty0}px) scale(${sc})`;
+}
+function zoomAt(ns,x,y){
+  ns=Math.min(5,Math.max(1,ns));const cx=x-stage.clientWidth/2,cy=y-stage.clientHeight/2,k=ns/sc;
+  tx0=cx-(cx-tx0)*k;ty0=cy-(cy-ty0)*k;sc=ns;applyZoom();
+}
+const pts=new Map();let g=null,tapT=0,lastTap=null;
+stage.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse'&&e.button)return;
+  stage.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});stage.classList.remove('anim','zanim');
+  if(pts.size===1)g={x:e.clientX,y:e.clientY,t:performance.now(),moved:false,pinch:false};
+  else if(g){g.pinch=true;dx=0;layout()}
+});
+stage.addEventListener('pointermove',e=>{
+  const p=pts.get(e.pointerId);if(!p||!g)return;
+  const all=[...pts.values()];
+  if(pts.size===2){
+    const[a,b]=all,d0=Math.hypot(a.x-b.x,a.y-b.y),mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
+    p.x=e.clientX;p.y=e.clientY;
+    const d1=Math.hypot(a.x-b.x,a.y-b.y),nx=(a.x+b.x)/2,ny=(a.y+b.y)/2;
+    tx0+=nx-mx;ty0+=ny-my;zoomAt(sc*d1/Math.max(1,d0),nx,ny);return;
+  }
+  const ox=e.clientX-p.x,oy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)>8)g.moved=true;
+  if(!g.moved||pts.size>1)return;
+  if(sc>1){tx0+=ox;ty0+=oy;applyZoom()}
+  else if(!g.pinch){dx=e.clientX-g.x;const n=cur+(dx*sign()<0?1:-1);if(n<0||n>=book.count)dx*=.25;layout()}
+});
+function up(e){
+  if(!pts.delete(e.pointerId)||!g||pts.size)return;
+  const q=g;g=null;
+  if(q.pinch){if(sc<1.05){stage.classList.add('zanim');resetZoom()}return}
+  if(e.type==='pointercancel'){go(cur);return}
+  if(q.moved){
+    if(sc>1)return;
+    const d=e.clientX-q.x,fast=Math.abs(d)/(performance.now()-q.t)>.35;
+    if(Math.abs(d)>stage.clientWidth*.22||(fast&&Math.abs(d)>24))go(cur+(d*sign()<0?1:-1));else{stage.classList.add('anim');dx=0;layout()}
+    return;
+  }
+  const x=e.clientX,W=stage.clientWidth;
+  if(sc===1&&(x<W*.28||x>W*.72)){lastTap=null;go(cur+((x<W*.28)===(sign()<0)?1:-1));return}
+  if(lastTap&&performance.now()-lastTap<280){
+    clearTimeout(tapT);lastTap=null;stage.classList.add('zanim');
+    if(sc>1)resetZoom();else zoomAt(2.2,x,e.clientY);
+  }else{lastTap=performance.now();tapT=setTimeout(()=>rd.classList.toggle('clean'),280)}
+}
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+
+/* 縦スクロール */
+function buildScroll(){
+  const id=book.id,ses=session;
+  io=new IntersectionObserver(es=>{for(const en of es){
+    const d=en.target;
+    if(en.isIntersecting&&!d.firstChild){
+      const im=el('img');im.alt=`${+d.dataset.i+1}ページ`;d.append(im);
+      pageURL(id,+d.dataset.i).then(u=>{if(ses!==session||!im.isConnected)return URL.revokeObjectURL(u);vurls.push(u);im.src=u}).catch(()=>{});
+    }else if(!en.isIntersecting&&d.firstChild){
+      const u=d.firstChild.src;if(u){URL.revokeObjectURL(u);vurls=vurls.filter(v=>v!==u)}d.replaceChildren();
+    }
+  }},{root:vs,rootMargin:'200% 0px'});
+  book.dims.forEach(([w,h],i)=>{const d=el('div');d.dataset.i=i;d.style.aspectRatio=w+'/'+h;vs.append(d);io.observe(d)});
+  vs.children[cur].scrollIntoView();
+}
+let raf=0;
+vs.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
+  if(!book||book.mode!=='v')return;
+  let i;if(vs.scrollTop+vs.clientHeight>=vs.scrollHeight-2)i=book.count-1;
+  else{const y=vs.scrollTop+vs.clientHeight*.4;i=0;while(i<book.count-1&&vs.children[i+1].offsetTop<=y)i++}
+  if(i!==cur){cur=i;mark()}
+})});
+vs.addEventListener('click',()=>rd.classList.toggle('clean'));
+
+addEventListener('resize',()=>{if(!book)return;if(book.mode==='v')vs.children[cur].scrollIntoView();else{stage.classList.remove('anim');layout();applyZoom()}});
+addEventListener('keydown',e=>{if(!book||e.target===$('seek'))return;
+  if(e.key==='ArrowLeft')go(cur-sign());else if(e.key==='ArrowRight')go(cur+sign());else if(e.key==='Escape')$('back').click()});
+
+/* ---------- 起動 ---------- */
+(async()=>{
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  $('install').hidden=!ios||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+  if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  try{
+    // 途中で切れた取り込みの残りを片付ける
+    const ids=new Set((await getBooks()).map(b=>b.id)),keys=await tx('pages','readonly',s=>s.getAllKeys());
+    for(const o of new Set(keys.map(k=>k.split('/')[0])))if(!ids.has(o))await delPages(o);
+    await drawShelf();
+  }catch(x){toast('保存領域を開けません。プライベートブラウズでは使えないことがあります。',9000)}
+})();
+</script>
+</body>
+</html>
