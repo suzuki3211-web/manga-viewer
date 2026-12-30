@@ -62,7 +62,14 @@ h1{font-size:26px;line-height:1.3;margin:0 0 16px}
 #modes{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 #modes button{flex:1;min-height:44px;font-size:14px}
 #modes button[aria-pressed=true]{background:var(--ink);color:#15191c;font-weight:600}
-#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 150px);transform:translateX(-50%);background:var(--ink);color:#15191c;padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;width:max-content;max-width:86vw}
+#auto{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:14px}
+#auto button{min-height:44px;border:1px solid var(--line);border-radius:8px}
+#autoGo{flex:1;font-weight:600}
+#autoGo[aria-pressed=true]{background:var(--accent);color:var(--on);border-color:var(--accent)}
+#auto .step{width:48px;font-size:20px;line-height:1}
+#sec{min-width:92px;text-align:center;font-variant-numeric:tabular-nums}
+#left{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--accent);opacity:.7;transform-origin:0 50%;transform:scaleX(0);z-index:1;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:calc(var(--sb) + 205px);transform:translateX(-50%);background:var(--ink);color:#15191c;padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;width:max-content;max-width:86vw}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(340px,88vw)}
 dialog::backdrop{background:#000a}
 dialog p{margin:0 0 16px;overflow-wrap:anywhere}
@@ -89,9 +96,11 @@ progress{width:100%;accent-color:var(--accent)}
 <section id="reader" hidden aria-label="ビューアー">
   <div id="stage"></div>
   <div id="scroll" hidden></div>
+  <div id="left"></div>
   <div class="ui" id="top"><button id="back">本棚へ</button><span id="rtitle"></span><span id="pos"></span></div>
   <div class="ui" id="bottom">
     <input id="seek" type="range" min="1" step="1" aria-label="ページ">
+    <div id="auto"><button id="autoGo" aria-pressed="false">自動送りを開始</button><button class="step" id="secDown" aria-label="間隔を短く">−</button><span id="sec"></span><button class="step" id="secUp" aria-label="間隔を長く">＋</button></div>
     <div id="modes"><button data-m="rtl">右開き</button><button data-m="ltr">左開き</button><button data-m="v">縦スクロール</button></div>
   </div>
 </section>
@@ -266,7 +275,7 @@ function openBook(b){
   setMode(b.mode);
 }
 function clearView(){
-  session++;
+  session++;autoAt=0;
   for(const s of slides.values()){s.dead=true;s.url&&URL.revokeObjectURL(s.url)}
   slides.clear();stage.replaceChildren();
   io&&io.disconnect();io=null;vurls.forEach(URL.revokeObjectURL,URL);vurls=[];vs.replaceChildren();
@@ -286,7 +295,7 @@ function mark(){
 }
 function flush(){if(book){clearTimeout(saveT);putBook(book).catch(()=>{})}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flush()});
-$('back').onclick=async()=>{clearTimeout(saveT);await putBook(book).catch(()=>{});clearView();book=null;rd.hidden=true;document.body.style.overflow='';drawShelf()};
+$('back').onclick=async()=>{autoStop();clearTimeout(saveT);await putBook(book).catch(()=>{});clearView();book=null;rd.hidden=true;document.body.style.overflow='';drawShelf()};
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 $('seek').oninput=e=>go(+e.target.value-1,false);
 
@@ -304,6 +313,7 @@ function layout(){
   }
 }
 function go(i,anim=true){
+  autoAt=0;
   if(i<0||i>=book.count){toast(i<0?'最初のページです':'最後のページです',1200);i=cur}
   if(book.mode==='v'){cur=i;vs.children[i].scrollIntoView();mark();return}
   stage.classList.toggle('anim',anim);if(i!==cur)resetZoom();
@@ -321,6 +331,7 @@ function zoomAt(ns,x,y){
   ns=Math.min(5,Math.max(1,ns));const cx=x-stage.clientWidth/2,cy=y-stage.clientHeight/2,k=ns/sc;
   tx0=cx-(cx-tx0)*k;ty0=cy-(cy-ty0)*k;sc=ns;applyZoom();
 }
+let autoOn=false,autoAt=0,autoPrev=0,autoY=0,autoRaf=0,vTouch=0,vWait=0;
 const pts=new Map();let g=null,tapT=0,lastTap=null;
 stage.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse'&&e.button)return;
@@ -391,10 +402,53 @@ addEventListener('resize',()=>{if(!book)return;if(book.mode==='v')vs.children[cu
 addEventListener('keydown',e=>{if(!book||e.target===$('seek'))return;
   if(e.key==='ArrowLeft')go(cur-sign());else if(e.key==='ArrowRight')go(cur+sign());else if(e.key==='Escape')$('back').click()});
 
+/* ---------- 自動送り ---------- */
+const STEPS=[2,3,4,5,6,7,8,10,12,15,20,25,30,40,50,60];
+let sec=10,lock=null;
+try{const v=+localStorage.getItem('autoSec');if(STEPS.includes(v))sec=v}catch(e){}
+function showSec(){$('sec').textContent=`1ページ ${sec}秒`}
+function stepSec(d){sec=STEPS[Math.min(STEPS.length-1,Math.max(0,STEPS.indexOf(sec)+d))];showSec();autoAt=0;try{localStorage.setItem('autoSec',sec)}catch(e){}}
+$('secDown').onclick=()=>stepSec(-1);$('secUp').onclick=()=>stepSec(1);showSec();
+// 読んでいる間に画面が消えないようにする
+async function wake(){if(!autoOn||lock||document.hidden||!navigator.wakeLock)return;
+  try{const l=await navigator.wakeLock.request('screen');if(!autoOn){l.release();return}lock=l;l.onrelease=()=>{if(lock===l)lock=null}}catch(e){}}
+function autoStart(){
+  if(cur>=book.count-1&&book.mode!=='v'){toast('最後のページです',1200);return}
+  autoOn=true;autoAt=0;$('autoGo').setAttribute('aria-pressed',true);$('autoGo').textContent='自動送りを止める';
+  rd.classList.add('clean');toast('中央をタップすると一時停止します',1800);wake();cancelAnimationFrame(autoRaf);autoRaf=requestAnimationFrame(autoTick);
+}
+function autoStop(){
+  autoOn=false;cancelAnimationFrame(autoRaf);$('left').style.transform='scaleX(0)';
+  $('autoGo').setAttribute('aria-pressed',false);$('autoGo').textContent='自動送りを開始';
+  if(lock){lock.release().catch(()=>{});lock=null}
+}
+$('autoGo').onclick=()=>autoOn?autoStop():autoStart();
+function autoTick(now){
+  if(!autoOn||!book)return;
+  autoRaf=requestAnimationFrame(autoTick);
+  // メニュー表示中・指で触れている間・拡大中は待ち、終わったら数え直す
+  const hold=document.hidden||!rd.classList.contains('clean')||pts.size||vTouch||(book.mode!=='v'&&sc>1);
+  if(hold||!autoAt){autoAt=hold?0:now;autoPrev=now;autoY=vs.scrollTop;$('left').style.transform='scaleX(0)';return}
+  if(book.mode==='v'){
+    const dt=Math.min(100,now-autoPrev);autoPrev=now;
+    if(Math.abs(vs.scrollTop-autoY)>2){autoY=vs.scrollTop;vWait=now+500}   // 手でスクロールした直後は待つ
+    if(now<vWait)return;
+    autoY+=vs.children[cur].offsetHeight/sec*dt/1000;vs.scrollTop=autoY;
+    if(vs.scrollTop+vs.clientHeight>=vs.scrollHeight-1){autoStop();toast('最後まで読みました')}
+    return;
+  }
+  const f=(now-autoAt)/(sec*1000);$('left').style.transform=`scaleX(${Math.min(1,f)})`;
+  if(f>=1){if(cur>=book.count-1){autoStop();toast('最後まで読みました')}else go(cur+1)}
+}
+for(const[t,v]of[['touchstart',1],['touchend',0],['touchcancel',0]])vs.addEventListener(t,e=>{vTouch=v||e.touches.length;},{passive:true});
+document.addEventListener('visibilitychange',()=>{autoAt=0;wake()});
+
 /* ---------- 起動 ---------- */
 (async()=>{
   const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   $('install').hidden=!ios||navigator.standalone===true||matchMedia('(display-mode: standalone)').matches;
+  // 新しい版が届いたら、本棚を表示しているときだけ読み込み直す
+  if('serviceWorker'in navigator&&navigator.serviceWorker.controller)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!book&&!$('busy').open)location.reload()});
   if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   try{
     // 途中で切れた取り込みの残りを片付ける
